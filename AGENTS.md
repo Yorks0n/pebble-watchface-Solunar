@@ -9,7 +9,7 @@ alwaysApply: true
 使用以下方法从svg生成数字的ffont给fctx使用。
 ```bash
 ./node_modules/.bin/fctx-compiler resources/fonts/Doto-Bold.svg -r "[0-9:]"
-./node_modules/.bin/fctx-compiler resources/fonts/Doto-Regular.svg -r "[0-9A-Za-z]"
+./node_modules/.bin/fctx-compiler resources/fonts/Doto-Regular.svg -r "[0-9A-Z]"
 ```
 发布前将以下调试代码都改为false
 ```bash
