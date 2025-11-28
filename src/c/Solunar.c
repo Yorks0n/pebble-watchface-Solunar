@@ -66,7 +66,7 @@ static void prv_update_time(struct tm *tick_time) {
   }
   strftime(s_minute_buffer, sizeof(s_minute_buffer), "%M", tick_time);
   strftime(s_weekday_buffer, sizeof(s_weekday_buffer), "%a", tick_time);
-  strftime(s_date_buffer, sizeof(s_date_buffer), "%m %d", tick_time);
+  strftime(s_date_buffer, sizeof(s_date_buffer), "%m%d", tick_time);
   if(s_time_layer) {
     layer_mark_dirty(s_time_layer);
   }
@@ -136,8 +136,13 @@ static void prv_date_update_proc(Layer *layer, GContext *ctx) {
   int16_t weekday_y = y_bottom - weekday_size.h;
   int16_t date_y = y_bottom - date_size.h;
 
-  GRect weekday_frame = GRect(4, weekday_y, bounds.size.w / 2 - 8, weekday_size.h);
-  GRect date_frame = GRect(bounds.size.w / 2, date_y, bounds.size.w / 2 - 4, date_size.h);
+  const int16_t margin = 4;
+  GRect weekday_frame = GRect(margin, weekday_y, bounds.size.w / 2 - 2 * margin, weekday_size.h);
+  int16_t date_x = bounds.size.w - date_size.w - margin;
+  if(date_x < 0) {
+    date_x = 0;
+  }
+  GRect date_frame = GRect(date_x, date_y, date_size.w, date_size.h);
 
   graphics_draw_text(ctx, s_weekday_buffer, s_date_font, weekday_frame, GTextOverflowModeWordWrap,
                      GTextAlignmentLeft, NULL);
