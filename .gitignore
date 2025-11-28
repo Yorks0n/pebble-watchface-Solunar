@@ -1,0 +1,15 @@
+# Pebble build artifacts
+build/
+.lock-waf*
+.waf-*
+
+# Dependencies
+node_modules/
+
+# OS/editor noise
+.DS_Store
+*.swp
+*.swo
+
+# Bundled output
+*.pbw

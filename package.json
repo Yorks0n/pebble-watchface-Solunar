@@ -1,0 +1,53 @@
+{
+  "name": "Solunar",
+  "author": "MakeAwesomeHappen",
+  "version": "1.0.0",
+  "keywords": [
+    "pebble-app"
+  ],
+  "private": true,
+  "pebble": {
+    "displayName": "Solunar",
+    "uuid": "aea88118-f58d-43e3-8da8-1495c63255fc",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "aplite",
+      "basalt",
+      "diorite",
+      "emery",
+      "flint"
+    ],
+    "watchapp": {
+      "watchface": true
+    },
+    "messageKeys": [
+      "dummy"
+    ],
+    "resources": {
+      "media": [
+        {
+          "type": "raw",
+          "name": "FFONT_DOTO_BOLD",
+          "file": "fonts/Doto-Bold.ffont"
+        },
+        {
+          "type": "raw",
+          "name": "FFONT_DOTO_REGULAR",
+          "file": "fonts/Doto-Regular.ffont"
+        },
+        {
+          "type": "font",
+          "name": "DotoRegular40Ttf",
+          "defName": "FONT_DOTO_REGULAR_40_TTF",
+          "file": "fonts/Doto-Regular.ttf",
+          "characterRegex": "[A-Za-z0-9 ]",
+          "size": 40
+        }
+      ]
+    }
+  },
+  "devDependencies": {
+    "pebble-fctx-compiler": "^1.2.2"
+  }
+}
