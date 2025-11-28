@@ -22,7 +22,9 @@
       "watchface": true
     },
     "messageKeys": [
-      "dummy"
+      "LatitudeE6",
+      "LongitudeE6",
+      "RequestSunData"
     ],
     "resources": {
       "media": [

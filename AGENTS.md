@@ -11,6 +11,11 @@ alwaysApply: true
 ./node_modules/.bin/fctx-compiler resources/fonts/Doto-Bold.svg -r "[0-9:]"
 ./node_modules/.bin/fctx-compiler resources/fonts/Doto-Regular.svg -r "[0-9A-Za-z]"
 ```
+发布前将以下调试代码都改为false
+```bash
+const FORCE_SHANGHAI_LOCATION = true;
+```
+
 ## Project Overview
 
 This is a Pebble smartwatch application written in C using the Pebble SDK.

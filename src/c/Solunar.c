@@ -1,4 +1,6 @@
 #include <pebble.h>
+#include <math.h>
+#include "message_keys.auto.h"
 #include <pebble-fctx/ffont.h>
 #include <pebble-fctx/fctx.h>
 
@@ -14,6 +16,32 @@ static char s_hour_buffer[3];
 static char s_minute_buffer[3];
 static char s_weekday_buffer[10];
 static char s_date_buffer[8];
+static int s_sunrise_minutes = -1;
+static int s_sunset_minutes = -1;
+static int s_sunrise_tomorrow_minutes = -1;
+static int32_t s_latitude_e6 = 0;
+static int32_t s_longitude_e6 = 0;
+static bool s_has_location = false;
+static time_t s_last_sun_request = 0;
+static bool s_orbit_initialized = false;
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+#ifndef M_PI_2
+#define M_PI_2 1.57079632679489661923
+#endif
+
+#define DEG_TO_RAD (M_PI / 180.0)
+#define OBLIQUITY (DEG_TO_RAD * 23.4397)
+#define J1970 2440588.0
+#define J2000 2451545.0
+#define J0 0.0009
+#define SOLAR_ALTITUDE_DEG (-0.833)
+#define PERSIST_KEY_LATITUDE_E6 1
+#define PERSIST_KEY_LONGITUDE_E6 2
+#define LOCATION_SCALE 1000000.0
+#define SUN_REQUEST_INTERVAL_MIN 60
 
 static void prv_update_theme(void) {
   const int32_t right_angle = TRIG_MAX_ANGLE / 4;
@@ -117,15 +145,281 @@ static void prv_date_update_proc(Layer *layer, GContext *ctx) {
                      GTextAlignmentRight, NULL);
 }
 
-static void prv_tick_handler(struct tm *tick_time, TimeUnits units_changed) {
-  prv_update_time(tick_time);
+static double prv_to_julian(time_t t) {
+  return (double)t / SECONDS_PER_DAY - 0.5 + J1970;
+}
 
-  s_orbit_angle = TRIG_MAX_ANGLE * tick_time->tm_sec / 60;
+static time_t prv_from_julian(double j) {
+  return (time_t)((j + 0.5 - J1970) * SECONDS_PER_DAY);
+}
+
+static double prv_sqrt(double x) {
+  if(x <= 0.0) {
+    return 0.0;
+  }
+  double guess = (x > 1.0) ? x : 1.0;
+  for(int i = 0; i < 6; ++i) {
+    guess = 0.5 * (guess + x / guess);
+  }
+  return guess;
+}
+
+static double prv_asin(double x) {
+  if(x > 1.0) {
+    x = 1.0;
+  } else if(x < -1.0) {
+    x = -1.0;
+  }
+  const double abs_x = fabs(x);
+  const double c1 = 1.5707288;
+  const double c2 = -0.2121144;
+  const double c3 = 0.0742610;
+  const double c4 = -0.0187293;
+  const double res = M_PI_2 - prv_sqrt(1.0 - abs_x) * (c1 + abs_x * (c2 + abs_x * (c3 + c4 * abs_x)));
+  return x >= 0 ? res : -res;
+}
+
+static double prv_acos(double x) {
+  return M_PI_2 - prv_asin(x);
+}
+
+static double prv_julian_cycle(double d, double lw) {
+  return round(d - J0 - lw / (2.0 * M_PI));
+}
+
+static double prv_approx_transit(double Ht, double lw, double n) {
+  return J0 + (Ht + lw) / (2.0 * M_PI) + n;
+}
+
+static double prv_solar_mean_anomaly(double d) {
+  return DEG_TO_RAD * (357.5291 + 0.98560028 * d);
+}
+
+static double prv_ecliptic_longitude(double M) {
+  const double C = DEG_TO_RAD * (1.9148 * sin(M) + 0.02 * sin(2 * M) + 0.0003 * sin(3 * M));
+  const double P = DEG_TO_RAD * 102.9372;
+  return M + C + P + M_PI;
+}
+
+static double prv_declination(double L, double b) {
+  return prv_asin(sin(b) * cos(OBLIQUITY) + cos(b) * sin(OBLIQUITY) * sin(L));
+}
+
+static double prv_hour_angle(double h, double phi, double d) {
+  const double numerator = sin(h) - sin(phi) * sin(d);
+  const double denominator = cos(phi) * cos(d);
+  double value = numerator / denominator;
+  if(value < -1.0) {
+    value = -1.0;
+  } else if(value > 1.0) {
+    value = 1.0;
+  }
+  return prv_acos(value);
+}
+
+static double prv_solar_transit(double ds, double M, double L) {
+  return J2000 + ds + 0.0053 * sin(M) - 0.0069 * sin(2 * L);
+}
+
+static bool prv_calculate_sun_times_for_timestamp(
+    time_t timestamp,
+    double latitude_deg,
+    double longitude_deg,
+    int *out_sunrise_minutes,
+    int *out_sunset_minutes) {
+
+  const double lw = DEG_TO_RAD * -longitude_deg;
+  const double phi = DEG_TO_RAD * latitude_deg;
+  const double d = prv_to_julian(timestamp) - J2000;
+  const double n = prv_julian_cycle(d, lw);
+  const double ds = prv_approx_transit(0, lw, n);
+  const double M = prv_solar_mean_anomaly(ds);
+  const double L = prv_ecliptic_longitude(M);
+  const double dec = prv_declination(L, 0);
+  const double w = prv_hour_angle(DEG_TO_RAD * SOLAR_ALTITUDE_DEG, phi, dec);
+
+  if(isnan(w)) {
+    return false;
+  }
+
+  const double Jrise = prv_solar_transit(prv_approx_transit(-w, lw, n), M, L);
+  const double Jset = prv_solar_transit(prv_approx_transit(w, lw, n), M, L);
+
+  const time_t sunrise_time = prv_from_julian(Jrise);
+  const time_t sunset_time = prv_from_julian(Jset);
+
+  if(out_sunrise_minutes) {
+    struct tm *sunrise_tm = localtime(&sunrise_time);
+    *out_sunrise_minutes = sunrise_tm ? sunrise_tm->tm_hour * 60 + sunrise_tm->tm_min : -1;
+  }
+
+  if(out_sunset_minutes) {
+    struct tm *sunset_tm = localtime(&sunset_time);
+    *out_sunset_minutes = sunset_tm ? sunset_tm->tm_hour * 60 + sunset_tm->tm_min : -1;
+  }
+
+  return true;
+}
+
+static void prv_recompute_sun_times_now(void) {
+  if(!s_has_location) {
+    s_sunrise_minutes = -1;
+    s_sunset_minutes = -1;
+    return;
+  }
+
+  const time_t now = time(NULL);
+  struct tm *time_info = localtime(&now);
+  if(!time_info) {
+    return;
+  }
+
+  const double latitude = (double)s_latitude_e6 / LOCATION_SCALE;
+  const double longitude = (double)s_longitude_e6 / LOCATION_SCALE;
+
+  int sunrise_today = -1;
+  int sunset_today = -1;
+  if(prv_calculate_sun_times_for_timestamp(now, latitude, longitude, &sunrise_today, &sunset_today)) {
+    s_sunrise_minutes = sunrise_today;
+    s_sunset_minutes = sunset_today;
+  }
+
+  const time_t tomorrow_time = now + (time_t)SECONDS_PER_DAY;
+  int sunrise_tomorrow = -1;
+  int sunset_unused = -1;
+  if(prv_calculate_sun_times_for_timestamp(tomorrow_time, latitude, longitude, &sunrise_tomorrow, &sunset_unused)) {
+    s_sunrise_tomorrow_minutes = sunrise_tomorrow;
+  } else {
+    s_sunrise_tomorrow_minutes = -1;
+  }
+}
+
+static void prv_handle_new_location(int32_t lat_e6, int32_t lon_e6) {
+  s_latitude_e6 = lat_e6;
+  s_longitude_e6 = lon_e6;
+  s_has_location = true;
+  persist_write_int(PERSIST_KEY_LATITUDE_E6, s_latitude_e6);
+  persist_write_int(PERSIST_KEY_LONGITUDE_E6, s_longitude_e6);
+  prv_recompute_sun_times_now();
+}
+
+static void prv_load_persisted_location(void) {
+  if(persist_exists(PERSIST_KEY_LATITUDE_E6) && persist_exists(PERSIST_KEY_LONGITUDE_E6)) {
+    s_latitude_e6 = persist_read_int(PERSIST_KEY_LATITUDE_E6);
+    s_longitude_e6 = persist_read_int(PERSIST_KEY_LONGITUDE_E6);
+    s_has_location = true;
+  }
+}
+
+static void prv_request_sun_data(void) {
+  DictionaryIterator *iter = NULL;
+  if(app_message_outbox_begin(&iter) != APP_MSG_OK) {
+    return;
+  }
+  const int32_t request_value = 1;
+  dict_write_int(iter, MESSAGE_KEY_RequestSunData, &request_value, sizeof(request_value), true);
+  app_message_outbox_send();
+  s_last_sun_request = time(NULL);
+}
+
+static void prv_maybe_request_sun_data(void) {
+  const time_t now = time(NULL);
+  if(s_last_sun_request == 0 || (now - s_last_sun_request) >= SUN_REQUEST_INTERVAL_MIN * 60) {
+    prv_request_sun_data();
+  }
+}
+
+static void prv_inbox_received(DictionaryIterator *iter, void *context) {
+  Tuple *lat = dict_find(iter, MESSAGE_KEY_LatitudeE6);
+  Tuple *lon = dict_find(iter, MESSAGE_KEY_LongitudeE6);
+  if(lat && lon) {
+    prv_handle_new_location(lat->value->int32, lon->value->int32);
+  }
+}
+
+static void prv_inbox_dropped(AppMessageResult reason, void *context) {
+  APP_LOG(APP_LOG_LEVEL_WARNING, "Inbox dropped: %d", reason);
+}
+
+static void prv_outbox_failed(DictionaryIterator *iter, AppMessageResult reason, void *context) {
+  APP_LOG(APP_LOG_LEVEL_WARNING, "Outbox failed: %d", reason);
+}
+
+static void prv_outbox_sent(DictionaryIterator *iter, void *context) {
+  // No-op
+}
+
+static void prv_update_orbit_angle_for_minutes(int current_minutes) {
+  if(current_minutes < 0) {
+    return;
+  }
+
+  int32_t angle = 0;
+  const int sunrise = s_sunrise_minutes;
+  const int sunset = s_sunset_minutes;
+  int sunrise_next = s_sunrise_tomorrow_minutes;
+  if(sunrise_next < 0 && sunrise >= 0) {
+    sunrise_next = sunrise + MINUTES_PER_DAY;
+  }
+
+  if(sunrise >= 0 && sunset >= 0) {
+    const bool is_day = (current_minutes >= sunrise) && (current_minutes < sunset);
+    if(is_day) {
+      int span = sunset - sunrise;
+      if(span <= 0) span = 1;
+      const int elapsed = current_minutes - sunrise;
+      const int32_t half_circle = TRIG_MAX_ANGLE / 2;
+      const int32_t delta = (int32_t)((int64_t)half_circle * elapsed / span);
+      angle = -TRIG_MAX_ANGLE / 4 + delta;
+    } else {
+      int night_start = sunset;
+      int night_end = sunrise_next;
+      if(night_end <= night_start) {
+        night_end += MINUTES_PER_DAY;
+      }
+
+      int span = night_end - night_start;
+      if(span <= 0) span = 1;
+
+      int elapsed = current_minutes - night_start;
+      if(elapsed < 0) {
+        elapsed += MINUTES_PER_DAY;
+      }
+
+      const int32_t half_circle = TRIG_MAX_ANGLE / 2;
+      const int32_t delta = (int32_t)((int64_t)half_circle * elapsed / span);
+      angle = TRIG_MAX_ANGLE / 4 + delta;
+    }
+  } else {
+    angle = (int32_t)((int64_t)TRIG_MAX_ANGLE * current_minutes / MINUTES_PER_DAY);
+  }
+
+  angle %= TRIG_MAX_ANGLE;
+  if(angle < 0) {
+    angle += TRIG_MAX_ANGLE;
+  }
+  s_orbit_angle = angle;
+  s_orbit_initialized = true;
   prv_update_theme();
   layer_mark_dirty(s_orbit_layer);
-  if(s_time_layer) {
-    layer_mark_dirty(s_time_layer);
+}
+
+static void prv_tick_handler(struct tm *tick_time, TimeUnits units_changed) {
+  time_t now = time(NULL);
+  struct tm *current_time = localtime(&now);
+  if(!current_time) {
+    return;
   }
+
+  prv_update_time(current_time);
+
+  int current_minutes = current_time->tm_hour * 60 + current_time->tm_min;
+
+  if(!s_orbit_initialized || (current_time->tm_min % 15) == 0) {
+    prv_update_orbit_angle_for_minutes(current_minutes);
+  }
+
+  prv_maybe_request_sun_data();
 }
 
 static void prv_window_load(Window *window) {
@@ -149,9 +443,11 @@ static void prv_window_load(Window *window) {
 
   time_t now = time(NULL);
   struct tm *current_time = localtime(&now);
-  prv_update_time(current_time);
-  s_orbit_angle = TRIG_MAX_ANGLE * current_time->tm_sec / 60;
-  prv_update_theme();
+  if(current_time) {
+    prv_update_time(current_time);
+    const int current_minutes = current_time->tm_hour * 60 + current_time->tm_min;
+    prv_update_orbit_angle_for_minutes(current_minutes);
+  }
 }
 
 static void prv_window_unload(Window *window) {
@@ -169,8 +465,18 @@ static void prv_init(void) {
     .unload = prv_window_unload,
   });
 
+  app_message_register_inbox_received(prv_inbox_received);
+  app_message_register_inbox_dropped(prv_inbox_dropped);
+  app_message_register_outbox_failed(prv_outbox_failed);
+  app_message_register_outbox_sent(prv_outbox_sent);
+  app_message_open(128, 128);
+
+  prv_load_persisted_location();
+  prv_recompute_sun_times_now();
+  prv_maybe_request_sun_data();
+
   window_stack_push(s_window, true);
-  tick_timer_service_subscribe(SECOND_UNIT, prv_tick_handler);
+  tick_timer_service_subscribe(MINUTE_UNIT, prv_tick_handler);
 }
 
 static void prv_deinit(void) {
