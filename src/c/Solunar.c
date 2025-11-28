@@ -5,6 +5,8 @@
 #include <pebble-fctx/fctx.h>
 #include <ctype.h>
 
+#define FAST_TEST_MODE true
+
 static Window *s_window;
 static Layer *s_time_layer;
 static Layer *s_date_layer;
@@ -29,6 +31,9 @@ static int32_t s_longitude_e6 = 0;
 static bool s_has_location = false;
 static time_t s_last_sun_request = 0;
 static bool s_orbit_initialized = false;
+#if FAST_TEST_MODE
+static time_t s_sim_time = 0;
+#endif
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -455,7 +460,14 @@ static void prv_update_orbit_angle_for_minutes(int current_minutes) {
 }
 
 static void prv_tick_handler(struct tm *tick_time, TimeUnits units_changed) {
+#if FAST_TEST_MODE
+  if(s_sim_time == 0) {
+    s_sim_time = time(NULL);
+  }
+  time_t now = s_sim_time;
+#else
   time_t now = time(NULL);
+#endif
   struct tm *current_time = localtime(&now);
   if(!current_time) {
     return;
@@ -465,11 +477,18 @@ static void prv_tick_handler(struct tm *tick_time, TimeUnits units_changed) {
 
   int current_minutes = current_time->tm_hour * 60 + current_time->tm_min;
 
+#if FAST_TEST_MODE
+  prv_update_orbit_angle_for_minutes(current_minutes);
+#else
   if(!s_orbit_initialized || (current_time->tm_min % 15) == 0) {
     prv_update_orbit_angle_for_minutes(current_minutes);
   }
+#endif
 
   prv_maybe_request_sun_data();
+#if FAST_TEST_MODE
+  s_sim_time += 15 * 60;
+#endif
 }
 
 static void prv_window_load(Window *window) {
@@ -495,7 +514,12 @@ static void prv_window_load(Window *window) {
   layer_set_update_proc(s_date_layer, prv_date_update_proc);
   layer_add_child(window_layer, s_date_layer);
 
+#if FAST_TEST_MODE
+  s_sim_time = time(NULL);
+  time_t now = s_sim_time;
+#else
   time_t now = time(NULL);
+#endif
   struct tm *current_time = localtime(&now);
   if(current_time) {
     prv_update_time(current_time);
@@ -534,7 +558,11 @@ static void prv_init(void) {
   prv_maybe_request_sun_data();
 
   window_stack_push(s_window, true);
+#if FAST_TEST_MODE
+  tick_timer_service_subscribe(SECOND_UNIT, prv_tick_handler);
+#else
   tick_timer_service_subscribe(MINUTE_UNIT, prv_tick_handler);
+#endif
 }
 
 static void prv_deinit(void) {
