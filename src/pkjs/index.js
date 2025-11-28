@@ -1,7 +1,7 @@
 const MessageKeys = require('message_keys');
 
 // Set to true only for emulator testing; default false so device GPS is used.
-const FORCE_SHANGHAI_LOCATION = true;
+const FORCE_SHANGHAI_LOCATION = false;
 const SHANGHAI_COORDS = Object.freeze({
   latitude: 31.2304,
   longitude: 121.4737,

@@ -32,13 +32,10 @@ def build(ctx):
     cached_env = ctx.env
     for platform in ctx.env.TARGET_PLATFORMS:
         ctx.env = ctx.all_envs[platform]
-        ctx.env.INCLUDES += ['pebble-fctx/include', 'pebble-fctx', 'pebble-utf8/include']
         ctx.set_group(ctx.env.PLATFORM_NAME)
         app_elf = '{}/pebble-app.elf'.format(ctx.env.BUILD_DIR)
         sources = (
-            ctx.path.ant_glob('src/c/**/*.c') +
-            ctx.path.ant_glob('pebble-fctx/src/c/**/*.c') +
-            ctx.path.ant_glob('pebble-utf8/src/c/**/*.c')
+            ctx.path.ant_glob('src/c/**/*.c')
         )
         ctx.pbl_build(source=sources, target=app_elf, bin_type='app')
 

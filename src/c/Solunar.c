@@ -1,23 +1,17 @@
 #include <pebble.h>
 #include <math.h>
 #include "message_keys.auto.h"
-#include <pebble-fctx/ffont.h>
-#include <pebble-fctx/fctx.h>
 #include <ctype.h>
 
-#define FAST_TEST_MODE true
+#define FAST_TEST_MODE false
 
 static Window *s_window;
 static Layer *s_time_layer;
 static Layer *s_date_layer;
 static Layer *s_orbit_layer;
 static int32_t s_orbit_angle;
-static FFont *s_time_font;
-#ifdef PBL_PLATFORM_EMERY
-static FFont *s_date_font;
-#else
-static GFont s_date_gfont;
-#endif
+static GFont s_time_font;
+static GFont s_date_font;
 static GColor s_time_color;
 static char s_hour_buffer[3];
 static char s_minute_buffer[3];
@@ -116,71 +110,45 @@ static void prv_orbit_update_proc(Layer *layer, GContext *ctx) {
 
 static void prv_time_update_proc(Layer *layer, GContext *ctx) {
   GRect bounds = layer_get_bounds(layer);
-  const int16_t half_w = bounds.size.w / 2;
-  int16_t time_em = bounds.size.w / 2;
-  if(time_em < 20) {
-    time_em = 20;
+  const int16_t spacing = 6;
+
+  graphics_context_set_text_color(ctx, s_time_color);
+
+  GRect measure = GRect(0, 0, bounds.size.w, bounds.size.h);
+  GSize hour_size = graphics_text_layout_get_content_size(s_hour_buffer, s_time_font, measure,
+                                                          GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter);
+  GSize minute_size = graphics_text_layout_get_content_size(s_minute_buffer, s_time_font, measure,
+                                                            GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter);
+
+  int16_t total_height = hour_size.h + spacing + minute_size.h;
+  if(total_height > bounds.size.h) {
+    total_height = bounds.size.h;
+  }
+  int16_t start_y = (bounds.size.h - total_height) / 2;
+  if(start_y < 0) {
+    start_y = 0;
   }
 
-  FContext fctx;
-  fctx_init_context(&fctx, ctx);
-  fctx_set_text_em_height(&fctx, s_time_font, time_em);
-  fctx_set_fill_color(&fctx, s_time_color);
-  const int16_t shift_x = FIXED_TO_INT(fctx_string_width(&fctx, "0", s_time_font)) / 10;
+  GRect hour_frame = GRect(0, start_y, bounds.size.w, hour_size.h);
+  GRect minute_frame = GRect(0, start_y + hour_size.h + spacing, bounds.size.w, minute_size.h);
 
-  fctx_begin_fill(&fctx);
-  fctx_set_offset(&fctx, FPointI(half_w + shift_x, half_w - 4));
-  fctx_draw_string(&fctx, s_hour_buffer, s_time_font, GTextAlignmentCenter, FTextAnchorBaseline);
-
-  fctx_set_offset(&fctx, FPointI(half_w + shift_x, half_w + 4));
-  fctx_draw_string(&fctx, s_minute_buffer, s_time_font, GTextAlignmentCenter, FTextAnchorTop);
-  fctx_end_fill(&fctx);
-  fctx_deinit_context(&fctx);
+  graphics_draw_text(ctx, s_hour_buffer, s_time_font, hour_frame, GTextOverflowModeTrailingEllipsis,
+                     GTextAlignmentCenter, NULL);
+  graphics_draw_text(ctx, s_minute_buffer, s_time_font, minute_frame, GTextOverflowModeTrailingEllipsis,
+                     GTextAlignmentCenter, NULL);
 }
 
 static void prv_date_update_proc(Layer *layer, GContext *ctx) {
   GRect bounds = layer_get_bounds(layer);
-#ifdef PBL_PLATFORM_EMERY
-  const int16_t margin = 1;
-  //int16_t date_em = bounds.size.w / 5;
-  int16_t date_em = 40;
-  if(date_em < 1) {
-    date_em = 1;
-  }
-  int32_t units_per_em = FIXED_TO_INT(s_date_font->units_per_em);
-  if(units_per_em == 0) {
-    units_per_em = 1;
-  }
-
-  int16_t descent_px = (int16_t)((int32_t)FIXED_TO_INT(s_date_font->descent) * date_em / units_per_em);
-  if(descent_px < 0) {
-    descent_px = -descent_px;
-  }
-  int16_t baseline_y = bounds.size.h - margin - descent_px;
-
-  FContext fctx;
-  fctx_init_context(&fctx, ctx);
-  fctx_set_text_em_height(&fctx, s_date_font, date_em);
-  fctx_set_fill_color(&fctx, s_time_color);
-
-  fctx_begin_fill(&fctx);
-  fctx_set_offset(&fctx, FPointI(margin, baseline_y));
-  fctx_draw_string(&fctx, s_weekday_buffer, s_date_font, GTextAlignmentLeft, FTextAnchorBaseline);
-
-  fctx_set_offset(&fctx, FPointI(bounds.size.w - margin, baseline_y));
-  fctx_draw_string(&fctx, s_date_buffer, s_date_font, GTextAlignmentRight, FTextAnchorBaseline);
-  fctx_end_fill(&fctx);
-  fctx_deinit_context(&fctx);
-#else
   const int16_t margin = 4;
   const int16_t y_bottom = bounds.size.h - margin;
 
   graphics_context_set_text_color(ctx, s_time_color);
 
   GRect measure = GRect(0, 0, bounds.size.w, bounds.size.h);
-  GSize weekday_size = graphics_text_layout_get_content_size(s_weekday_buffer, s_date_gfont, measure,
+  GSize weekday_size = graphics_text_layout_get_content_size(s_weekday_buffer, s_date_font, measure,
                                                              GTextOverflowModeWordWrap, GTextAlignmentLeft);
-  GSize date_size = graphics_text_layout_get_content_size(s_date_buffer, s_date_gfont, measure,
+  GSize date_size = graphics_text_layout_get_content_size(s_date_buffer, s_date_font, measure,
                                                           GTextOverflowModeWordWrap, GTextAlignmentRight);
 
   int16_t weekday_y = y_bottom - weekday_size.h;
@@ -193,11 +161,10 @@ static void prv_date_update_proc(Layer *layer, GContext *ctx) {
   }
   GRect date_frame = GRect(date_x, date_y, date_size.w, date_size.h);
 
-  graphics_draw_text(ctx, s_weekday_buffer, s_date_gfont, weekday_frame, GTextOverflowModeWordWrap,
+  graphics_draw_text(ctx, s_weekday_buffer, s_date_font, weekday_frame, GTextOverflowModeWordWrap,
                      GTextAlignmentLeft, NULL);
-  graphics_draw_text(ctx, s_date_buffer, s_date_gfont, date_frame, GTextOverflowModeWordWrap,
+  graphics_draw_text(ctx, s_date_buffer, s_date_font, date_frame, GTextOverflowModeWordWrap,
                      GTextAlignmentRight, NULL);
-#endif
 }
 
 static double prv_to_julian(time_t t) {
@@ -499,12 +466,8 @@ static void prv_window_load(Window *window) {
   layer_set_update_proc(s_orbit_layer, prv_orbit_update_proc);
   layer_add_child(window_layer, s_orbit_layer);
 
-  s_time_font = ffont_create_from_resource(RESOURCE_ID_FFONT_DOTO_BOLD);
-#ifdef PBL_PLATFORM_EMERY
-  s_date_font = ffont_create_from_resource(RESOURCE_ID_FFONT_DOTO_REGULAR);
-#else
-  s_date_gfont = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_DotoRegular24Ttf));
-#endif
+  s_time_font = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_DotoBold50Ttf));
+  s_date_font = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_DotoRegular20Ttf));
 
   s_time_layer = layer_create(GRect(0, 0, bounds.size.w, bounds.size.w));
   layer_set_update_proc(s_time_layer, prv_time_update_proc);
@@ -530,13 +493,9 @@ static void prv_window_load(Window *window) {
 
 static void prv_window_unload(Window *window) {
   layer_destroy(s_time_layer);
-  ffont_destroy(s_time_font);
+  fonts_unload_custom_font(s_time_font);
   layer_destroy(s_date_layer);
-#ifdef PBL_PLATFORM_EMERY
-  ffont_destroy(s_date_font);
-#else
-  fonts_unload_custom_font(s_date_gfont);
-#endif
+  fonts_unload_custom_font(s_date_font);
   layer_destroy(s_orbit_layer);
 }
 

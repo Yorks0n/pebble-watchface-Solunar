@@ -1,14 +1,14 @@
 {
-  "name": "Solunar",
-  "author": "MakeAwesomeHappen",
+  "name": "Solunar_low",
+  "author": "Yorkson",
   "version": "1.0.0",
   "keywords": [
     "pebble-app"
   ],
   "private": true,
   "pebble": {
-    "displayName": "Solunar",
-    "uuid": "aea88118-f58d-43e3-8da8-1495c63255fc",
+    "displayName": "Solunar_low",
+    "uuid": "73873cf4-f272-4d31-9095-a536aac7d088",
     "sdkVersion": "3",
     "enableMultiJS": true,
     "targetPlatforms": [
@@ -29,35 +29,22 @@
     "resources": {
       "media": [
         {
-          "type": "raw",
-          "name": "FFONT_DOTO_BOLD",
-          "file": "fonts/Doto-Bold.ffont"
-        },
-        {
-          "type": "raw",
-          "name": "FFONT_DOTO_REGULAR",
-          "file": "fonts/Doto-Regular.ffont"
+          "type": "font",
+          "name": "DotoRegular20Ttf",
+          "defName": "FONT_DOTO_REGULAR_20_TTF",
+          "file": "fonts/Doto-Regular.ttf",
+          "characterRegex": "[A-Z0-9]",
+          "size": 20
         },
         {
           "type": "font",
-          "name": "DotoRegular24Ttf",
-          "defName": "FONT_DOTO_REGULAR_24_TTF",
-          "file": "fonts/Doto-Regular.ttf",
-          "characterRegex": "[A-Za-z0-9 ]",
-          "size": 24
-        },
-        {
-          "type": "font",
-          "name": "DotoRegular40Ttf",
-          "defName": "FONT_DOTO_REGULAR_40_TTF",
-          "file": "fonts/Doto-Regular.ttf",
-          "characterRegex": "[A-Za-z0-9 ]",
-          "size": 40
+          "name": "DotoBold50Ttf",
+          "defName": "FONT_DOTO_BOLD_50_TTF",
+          "file": "fonts/Doto-Bold.ttf",
+          "characterRegex": "[0-9]",
+          "size": 50
         }
       ]
     }
-  },
-  "devDependencies": {
-    "pebble-fctx-compiler": "^1.2.2"
   }
 }

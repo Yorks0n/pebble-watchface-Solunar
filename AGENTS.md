@@ -4,6 +4,7 @@ alwaysApply: true
 
 本项目是一个pebble表盘，表盘背景颜色为GColorWhite，时间颜色为GColorBlack
 根据当前型号可用的屏幕宽度w，绘制一个半径为1/2w的圆形，颜色使用Pebble调色板的 GColorPastelYellow。该圆在一个以(1/2 w,3/2 w)为圆心，半径为w的圆形轨道上旋转。该圆形层位于时间层之下。
+该表盘为老设备优化，尽量减少冗余代码，以提高性能。
 
 # Note
 使用以下方法从svg生成数字的ffont给fctx使用。
