@@ -4,7 +4,7 @@
 #include <ctype.h>
 #include <string.h>
 
-#define FAST_TEST_MODE true
+#define FAST_TEST_MODE false
 
 #define DIGIT_ROWS 7
 #define DIGIT_COLS 5
