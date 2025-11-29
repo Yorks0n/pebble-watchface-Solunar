@@ -3,7 +3,7 @@
 #include "message_keys.auto.h"
 #include <ctype.h>
 
-#define FAST_TEST_MODE false
+#define FAST_TEST_MODE true
 
 static Window *s_window;
 static Layer *s_time_layer;
@@ -102,7 +102,7 @@ static void prv_orbit_update_proc(Layer *layer, GContext *ctx) {
     .y = orbit_center.y + (int16_t)((int32_t)orbit_radius * cosv / TRIG_MAX_RATIO)
   };
 
-  graphics_context_set_fill_color(ctx, GColorPastelYellow);
+  graphics_context_set_fill_color(ctx, GColorIcterine);
   graphics_fill_circle(ctx, circle_center, circle_radius);
   graphics_context_set_fill_color(ctx, GColorLightGray);
   graphics_fill_circle(ctx, opposite_center, circle_radius);
@@ -466,7 +466,7 @@ static void prv_window_load(Window *window) {
   layer_set_update_proc(s_orbit_layer, prv_orbit_update_proc);
   layer_add_child(window_layer, s_orbit_layer);
 
-  s_time_font = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_DotoBold50Ttf));
+  s_time_font = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_SairaStencilOneRegular50Ttf));
   s_date_font = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_DotoRegular20Ttf));
 
   s_time_layer = layer_create(GRect(0, 0, bounds.size.w, bounds.size.w));

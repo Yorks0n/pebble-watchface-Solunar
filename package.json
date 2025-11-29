@@ -38,9 +38,9 @@
         },
         {
           "type": "font",
-          "name": "DotoBold50Ttf",
-          "defName": "FONT_DOTO_BOLD_50_TTF",
-          "file": "fonts/Doto-Bold.ttf",
+          "name": "SairaStencilOneRegular50Ttf",
+          "defName": "FONT_SAIRA_STENCIL_ONE_REGULAR_50_TTF",
+          "file": "fonts/SairaStencilOne-Regular.ttf",
           "characterRegex": "[0-9]",
           "size": 50
         }
