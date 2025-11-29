@@ -35,14 +35,6 @@
           "file": "fonts/Doto-Regular.ttf",
           "characterRegex": "[A-Z0-9]",
           "size": 20
-        },
-        {
-          "type": "font",
-          "name": "SairaStencilOneRegular50Ttf",
-          "defName": "FONT_SAIRA_STENCIL_ONE_REGULAR_50_TTF",
-          "file": "fonts/SairaStencilOne-Regular.ttf",
-          "characterRegex": "[0-9]",
-          "size": 50
         }
       ]
     }

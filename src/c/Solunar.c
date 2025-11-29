@@ -2,15 +2,127 @@
 #include <math.h>
 #include "message_keys.auto.h"
 #include <ctype.h>
+#include <string.h>
 
 #define FAST_TEST_MODE true
+
+#define DIGIT_ROWS 7
+#define DIGIT_COLS 5
+
+static const uint8_t PIXEL_DIGITS[10][DIGIT_ROWS] = {
+  // 0
+  {
+    0b01110,
+    0b10001,
+    0b10001,
+    0b10001,
+    0b10001,
+    0b10001,
+    0b01110,
+  },
+  // 1
+  {
+    0b00100,
+    0b01100,
+    0b10100,
+    0b00100,
+    0b00100,
+    0b00100,
+    0b11111,
+  },
+  // 2
+  {
+    0b01110,
+    0b10001,
+    0b00001,
+    0b00110,
+    0b01000,
+    0b10000,
+    0b11111,
+  },
+
+  // 3
+  {
+    0b11111,
+    0b00001,
+    0b00010,
+    0b00110,
+    0b00001,
+    0b10001,
+    0b01111,
+  },
+
+  // 4
+  {
+    0b00010,
+    0b00110,
+    0b01010,
+    0b10010,
+    0b11111,
+    0b00010,
+    0b00010,
+  },
+  // 5
+  {
+    0b11111,
+    0b10000,
+    0b10110,
+    0b11001,
+    0b00001,
+    0b10001,
+    0b01110,
+  },
+
+  // 6
+  {
+    0b00110,
+    0b01000,
+    0b10000,
+    0b10110,
+    0b11001,
+    0b10001,
+    0b01110,
+  },
+
+  // 7
+  {
+    0b11111,
+    0b00001,
+    0b00010,
+    0b00010,
+    0b00100,
+    0b01000,
+    0b01000,
+  },
+
+  // 8
+  {
+    0b01110,
+    0b10001,
+    0b10001,
+    0b01110,
+    0b10001,
+    0b10001,
+    0b01110,
+  },
+
+  // 9
+  {
+    0b01110,
+    0b10001,
+    0b10011,
+    0b01101,
+    0b00001,
+    0b00010,
+    0b01100,
+  }
+};
 
 static Window *s_window;
 static Layer *s_time_layer;
 static Layer *s_date_layer;
 static Layer *s_orbit_layer;
 static int32_t s_orbit_angle;
-static GFont s_time_font;
 static GFont s_date_font;
 static GColor s_time_color;
 static char s_hour_buffer[3];
@@ -82,6 +194,36 @@ static void prv_update_time(struct tm *tick_time) {
   }
 }
 
+static int16_t prv_basal_em_for_width(int16_t width) {
+  const int16_t em = width / 60;
+  return (em < 1) ? 1 : em;
+}
+
+static void prv_get_digit_dimensions(int16_t basal_em, GSize *out_size) {
+  const int16_t cell = 3 * basal_em;
+  const int16_t gap = basal_em;
+  out_size->w = DIGIT_COLS * cell + (DIGIT_COLS - 1) * gap;
+  out_size->h = DIGIT_ROWS * cell + (DIGIT_ROWS - 1) * gap;
+}
+
+static void prv_draw_digit(GContext *ctx, int digit, GPoint origin, int16_t basal_em) {
+  if(digit < 0 || digit > 9) {
+    return;
+  }
+  const int16_t cell = 3 * basal_em;
+  const int16_t gap = basal_em;
+  for(int row = 0; row < DIGIT_ROWS; ++row) {
+    const uint8_t row_bits = PIXEL_DIGITS[digit][row];
+    for(int col = 0; col < DIGIT_COLS; ++col) {
+      if(row_bits & (1 << (DIGIT_COLS - 1 - col))) {
+        const int16_t x = origin.x + col * (cell + gap);
+        const int16_t y = origin.y + row * (cell + gap);
+        graphics_fill_rect(ctx, GRect(x, y, cell, cell), 0, GCornerNone);
+      }
+    }
+  }
+}
+
 static void prv_orbit_update_proc(Layer *layer, GContext *ctx) {
   GRect bounds = layer_get_bounds(layer);
   const int16_t w = bounds.size.w;
@@ -102,7 +244,7 @@ static void prv_orbit_update_proc(Layer *layer, GContext *ctx) {
     .y = orbit_center.y + (int16_t)((int32_t)orbit_radius * cosv / TRIG_MAX_RATIO)
   };
 
-  graphics_context_set_fill_color(ctx, GColorIcterine);
+  graphics_context_set_fill_color(ctx, PBL_IF_COLOR_ELSE(GColorPastelYellow, GColorLightGray));
   graphics_fill_circle(ctx, circle_center, circle_radius);
   graphics_context_set_fill_color(ctx, GColorLightGray);
   graphics_fill_circle(ctx, opposite_center, circle_radius);
@@ -110,32 +252,42 @@ static void prv_orbit_update_proc(Layer *layer, GContext *ctx) {
 
 static void prv_time_update_proc(Layer *layer, GContext *ctx) {
   GRect bounds = layer_get_bounds(layer);
-  const int16_t spacing = 6;
+  const int16_t basal_em = prv_basal_em_for_width(bounds.size.w);
+  const int16_t digit_gap = 4 * basal_em;
+  const int16_t row_gap = 4 * basal_em;
 
-  graphics_context_set_text_color(ctx, s_time_color);
+  graphics_context_set_fill_color(ctx, s_time_color);
 
-  GRect measure = GRect(0, 0, bounds.size.w, bounds.size.h);
-  GSize hour_size = graphics_text_layout_get_content_size(s_hour_buffer, s_time_font, measure,
-                                                          GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter);
-  GSize minute_size = graphics_text_layout_get_content_size(s_minute_buffer, s_time_font, measure,
-                                                            GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter);
+  GSize digit_size = GSizeZero;
+  prv_get_digit_dimensions(basal_em, &digit_size);
 
-  int16_t total_height = hour_size.h + spacing + minute_size.h;
-  if(total_height > bounds.size.h) {
-    total_height = bounds.size.h;
-  }
+  const int hour_digits = (int)strlen(s_hour_buffer);
+  const int minute_digits = (int)strlen(s_minute_buffer);
+
+  const int16_t hour_width = hour_digits * digit_size.w + (hour_digits - 1) * digit_gap;
+  const int16_t minute_width = minute_digits * digit_size.w + (minute_digits - 1) * digit_gap;
+
+  const int16_t total_height = 2 * digit_size.h + row_gap;
   int16_t start_y = (bounds.size.h - total_height) / 2;
   if(start_y < 0) {
     start_y = 0;
   }
 
-  GRect hour_frame = GRect(0, start_y, bounds.size.w, hour_size.h);
-  GRect minute_frame = GRect(0, start_y + hour_size.h + spacing, bounds.size.w, minute_size.h);
+  int16_t hour_start_x = (bounds.size.w - hour_width) / 2;
+  int16_t minute_start_x = (bounds.size.w - minute_width) / 2;
 
-  graphics_draw_text(ctx, s_hour_buffer, s_time_font, hour_frame, GTextOverflowModeTrailingEllipsis,
-                     GTextAlignmentCenter, NULL);
-  graphics_draw_text(ctx, s_minute_buffer, s_time_font, minute_frame, GTextOverflowModeTrailingEllipsis,
-                     GTextAlignmentCenter, NULL);
+  for(int i = 0; i < hour_digits; ++i) {
+    const int digit = s_hour_buffer[i] - '0';
+    const int16_t x = hour_start_x + i * (digit_size.w + digit_gap);
+    prv_draw_digit(ctx, digit, GPoint(x, start_y), basal_em);
+  }
+
+  const int16_t minute_y = start_y + digit_size.h + row_gap;
+  for(int i = 0; i < minute_digits; ++i) {
+    const int digit = s_minute_buffer[i] - '0';
+    const int16_t x = minute_start_x + i * (digit_size.w + digit_gap);
+    prv_draw_digit(ctx, digit, GPoint(x, minute_y), basal_em);
+  }
 }
 
 static void prv_date_update_proc(Layer *layer, GContext *ctx) {
@@ -466,7 +618,6 @@ static void prv_window_load(Window *window) {
   layer_set_update_proc(s_orbit_layer, prv_orbit_update_proc);
   layer_add_child(window_layer, s_orbit_layer);
 
-  s_time_font = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_SairaStencilOneRegular50Ttf));
   s_date_font = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_DotoRegular20Ttf));
 
   s_time_layer = layer_create(GRect(0, 0, bounds.size.w, bounds.size.w));
@@ -493,7 +644,6 @@ static void prv_window_load(Window *window) {
 
 static void prv_window_unload(Window *window) {
   layer_destroy(s_time_layer);
-  fonts_unload_custom_font(s_time_font);
   layer_destroy(s_date_layer);
   fonts_unload_custom_font(s_date_font);
   layer_destroy(s_orbit_layer);
