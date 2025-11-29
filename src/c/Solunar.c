@@ -618,7 +618,10 @@ static void prv_window_load(Window *window) {
   layer_set_update_proc(s_orbit_layer, prv_orbit_update_proc);
   layer_add_child(window_layer, s_orbit_layer);
 
-  s_date_font = fonts_load_custom_font(resource_get_handle(RESOURCE_ID_DotoRegular20Ttf));
+  const bool wide_screen = bounds.size.w >= 200;
+  ResHandle date_font_handle = resource_get_handle(wide_screen ? RESOURCE_ID_DotoRegular40Ttf
+                                                               : RESOURCE_ID_DotoRegular20Ttf);
+  s_date_font = fonts_load_custom_font(date_font_handle);
 
   s_time_layer = layer_create(GRect(0, 0, bounds.size.w, bounds.size.w));
   layer_set_update_proc(s_time_layer, prv_time_update_proc);

@@ -35,6 +35,14 @@
           "file": "fonts/Doto-Regular.ttf",
           "characterRegex": "[A-Z0-9]",
           "size": 20
+        },
+        {
+          "type": "font",
+          "name": "DotoRegular40Ttf",
+          "defName": "FONT_DOTO_REGULAR_40_TTF",
+          "file": "fonts/Doto-Regular.ttf",
+          "characterRegex": "[A-Z0-9]",
+          "size": 40
         }
       ]
     }
