@@ -244,7 +244,7 @@ static void prv_orbit_update_proc(Layer *layer, GContext *ctx) {
     .y = orbit_center.y + (int16_t)((int32_t)orbit_radius * cosv / TRIG_MAX_RATIO)
   };
 
-  graphics_context_set_fill_color(ctx, PBL_IF_COLOR_ELSE(GColorPastelYellow, GColorLightGray));
+  graphics_context_set_fill_color(ctx, PBL_IF_COLOR_ELSE(GColorIcterine, GColorLightGray));
   graphics_fill_circle(ctx, circle_center, circle_radius);
   graphics_context_set_fill_color(ctx, GColorLightGray);
   graphics_fill_circle(ctx, opposite_center, circle_radius);
