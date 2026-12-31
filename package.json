@@ -1,7 +1,7 @@
 {
   "name": "Solunar",
   "author": "Yorkson",
-  "version": "1.1.0",
+  "version": "1.3.0",
   "keywords": [
     "sun"
   ],
@@ -11,12 +11,19 @@
     "uuid": "73873cf4-f272-4d31-9095-a536aac7d088",
     "sdkVersion": "3",
     "enableMultiJS": true,
+    "capabilities": [
+      "location"
+    ],
+    "usesPermissions": [
+      "Location"
+    ],
     "targetPlatforms": [
       "aplite",
       "basalt",
       "diorite",
       "emery",
-      "flint"
+      "flint",
+      "gabbro"
     ],
     "watchapp": {
       "watchface": true
@@ -31,18 +38,26 @@
         {
           "type": "font",
           "name": "DotoRegular20Ttf",
-          "defName": "FONT_DOTO_REGULAR_20_TTF",
           "file": "fonts/Doto-Regular.ttf",
           "characterRegex": "[A-Z0-9]",
-          "size": 20
+          "size": 20,
+          "targetPlatforms": [
+            "aplite",
+            "basalt",
+            "diorite",
+            "flint"
+          ]
         },
         {
           "type": "font",
           "name": "DotoRegular40Ttf",
-          "defName": "FONT_DOTO_REGULAR_40_TTF",
           "file": "fonts/Doto-Regular.ttf",
           "characterRegex": "[A-Z0-9]",
-          "size": 40
+          "size": 40,
+          "targetPlatforms": [
+            "emery",
+            "gabbro"
+          ]
         }
       ]
     }
